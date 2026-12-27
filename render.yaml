@@ -4,12 +4,14 @@ services:
     runtime: node
     plan: free
     region: oregon
-    buildCommand: npm install && npm run prisma:generate --workspace=@krikbuzz/api && npm run build --workspace=@krikbuzz/shared && npm run build --workspace=@krikbuzz/api
+    buildCommand: npm install --include=dev && npm run prisma:generate --workspace=@krikbuzz/api && npm run build --workspace=@krikbuzz/shared && npm run build --workspace=@krikbuzz/api
     startCommand: npm run start --workspace=@krikbuzz/api
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
+      - key: NODE_VERSION
+        value: "22"
       - key: PORT
         value: 10000
       - key: JWT_SECRET
