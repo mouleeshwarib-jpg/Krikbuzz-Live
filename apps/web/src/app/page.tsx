@@ -26,7 +26,7 @@ const FEATURES = [
   {
     icon: Globe,
     title: 'Official Live Scores',
-    desc: 'Real-world T20I, ODI, and Test matches sourced directly from CricketData.org with auto-refresh.',
+    desc: 'Real-world T20I, ODI, and Test matches sourced directly from DataSportsAPI with auto-refresh.',
   },
   {
     icon: Sparkles,
@@ -112,7 +112,7 @@ export default function LandingPage() {
               AI Powered.
             </h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg">
-              Follow real international T20I, ODI, and Test matches live from CricketData.org —
+              Follow real international and domestic cricket matches live from DataSportsAPI —
               powered by Gemini AI commentary, grounded match insights, and real-time fan chat.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
@@ -186,7 +186,7 @@ export default function LandingPage() {
                 <Globe className="mx-auto h-10 w-10 text-accent-bright" aria-hidden="true" />
                 <p className="mt-3 text-lg font-bold text-white">Official Live Cricket Feed</p>
                 <p className="mt-1 text-sm text-slate-400">
-                  Start the API server to load live official match scores from CricketData.org.
+                  Start the API server to load live official match scores from DataSportsAPI.
                 </p>
               </div>
             )}
@@ -222,7 +222,7 @@ export default function LandingPage() {
       </main>
 
       <footer className="mt-16 border-t border-stadium-border bg-stadium-surface/60 py-8 text-center text-xs text-slate-400">
-        <p>© 2026 Krikbuzz Live — Official Real-Time Cricket Scores powered by CricketData.org &amp; Gemini AI.</p>
+        <p>© 2026 Krikbuzz Live — Official Real-Time Cricket Scores powered by DataSportsAPI &amp; Gemini AI.</p>
       </footer>
     </div>
   );

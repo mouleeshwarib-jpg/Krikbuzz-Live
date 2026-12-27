@@ -121,7 +121,7 @@ export default function OfficialMatchDetailPage() {
 
   useEffect(() => {
     void load(false);
-    const interval = setInterval(() => void load(true), 60_000);
+    const interval = setInterval(() => void load(true), 30_000);
     return () => clearInterval(interval);
   }, [load]);
 
@@ -196,7 +196,7 @@ export default function OfficialMatchDetailPage() {
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-stadium-border bg-stadium-bg/70 px-2.5 py-1 text-xs text-slate-300">
                 <Globe className="h-3.5 w-3.5 text-accent-bright" aria-hidden="true" />
-                {match.matchType} • CricketData.org
+                {match.matchType} • DataSportsAPI
               </span>
               {data?.fetchedAt && (
                 <span className="ml-auto font-mono text-[11px] text-slate-500">
@@ -263,7 +263,7 @@ export default function OfficialMatchDetailPage() {
           {scorecard.length === 0 ? (
             <EmptyState
               title="Detailed scorecard not yet published"
-              description="CricketData.org hasn't posted ball-by-ball player stats for this match yet. Check back after the next refresh."
+              description="DataSportsAPI hasn't posted batting and bowling stats for this match yet. Check back after the next refresh."
             />
           ) : (
             <>

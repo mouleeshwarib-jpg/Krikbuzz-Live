@@ -283,7 +283,7 @@ export default function AdminDashboardPage() {
               <div>
                 <h2 className="text-sm font-bold text-white">Official Live Cricket Feed</h2>
                 <p className="text-xs text-slate-400">
-                  Real-world match scores are streamed from CricketData.org (no demo scores shown).
+                  Real-world match scores are streamed from DataSportsAPI (no demo scores shown).
                 </p>
               </div>
             </div>

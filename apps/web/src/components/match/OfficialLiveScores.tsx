@@ -57,7 +57,7 @@ export function OfficialLiveScores({
     } catch {
       setData({
         configured: true,
-        provider: 'cricketdata.org',
+        provider: 'datasportsapi.com',
         cached: false,
         fetchedAt: new Date().toISOString(),
         matches: [],
@@ -71,7 +71,7 @@ export function OfficialLiveScores({
 
   useEffect(() => {
     void load(false);
-    const interval = setInterval(() => void load(true), 60_000);
+    const interval = setInterval(() => void load(true), 30_000);
     return () => clearInterval(interval);
   }, [load]);
 
@@ -87,9 +87,7 @@ export function OfficialLiveScores({
             Live Official Cricket Scores
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
-            Real-world matches powered by{' '}
-            {data?.provider === 'datasportsapi.com' ? 'DataSportsAPI' : 'CricketData.org'} •
-            Auto-refreshes every 60s
+            Real-world matches powered by DataSportsAPI • Auto-refreshes every 30s
           </p>
         </div>
 
@@ -116,27 +114,27 @@ export function OfficialLiveScores({
       ) : !data?.configured ? (
         <div className="rounded-2xl border border-amber-500/30 bg-amber-950/20 p-5 text-sm">
           <p className="font-semibold text-amber-200">
-            Connect CricketData.org to stream official live cricket scores
+            Connect DataSportsAPI to stream official live cricket scores
           </p>
           <p className="mt-1 text-xs leading-relaxed text-slate-300">
-            Add your free API key to <code className="font-mono text-amber-100">CRICKETDATA_API_KEY</code>{' '}
+            Add your API key to <code className="font-mono text-amber-100">DATASPORTSAPI_KEY</code>{' '}
             in <code className="font-mono text-amber-100">.env</code> and{' '}
             <code className="font-mono text-amber-100">apps/api/.env</code>, then restart the API server.
           </p>
           <a
-            href="https://cricketdata.org/"
+            href="https://datasportsapi.com/"
             target="_blank"
             rel="noopener noreferrer"
             className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-amber-400/20 px-3 py-1.5 text-xs font-semibold text-amber-200 ring-1 ring-amber-400/30 hover:bg-amber-400/30"
           >
-            Get Free Key on CricketData.org
+            Get Key on DataSportsAPI
             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
           </a>
         </div>
       ) : data.matches.length === 0 ? (
         <EmptyState
           title="No official matches available"
-          description={data.message ?? 'CricketData.org returned no matches right now. Try refreshing shortly.'}
+          description={data.message ?? 'DataSportsAPI returned no matches right now. Try refreshing shortly.'}
         />
       ) : (
         <>

@@ -27,12 +27,6 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite'),
   AI_TIMEOUT_MS: z.coerce.number().int().min(1000).default(8000),
-  CRICKETDATA_API_KEY: z.string().optional(),
-  CRICKETDATA_BASE_URL: z.string().default('https://api.cricapi.com/v1'),
-  CRICKETDATA_CACHE_TTL_MS: z.coerce.number().int().min(15_000).default(60_000),
-  LIVE_SCORE_PROVIDER: z
-    .enum(['auto', 'datasportsapi', 'cricketdata'])
-    .default('auto'),
   DATASPORTSAPI_KEY: z.string().optional(),
   DATASPORTSAPI_BASE_URL: z.string().default('https://api.datasportsapi.com/v2'),
   DATASPORTSAPI_CACHE_TTL_MS: z.coerce.number().int().min(10_000).default(30_000),

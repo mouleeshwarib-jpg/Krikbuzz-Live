@@ -318,9 +318,18 @@ export async function fetchDataSportsLiveMatches(): Promise<ExternalMatchesRespo
     const rawList = Array.isArray(body.data) ? body.data : [];
 
     const order = { live: 0, upcoming: 1, completed: 2 } as const;
-    const matches = rawList
-      .map(normalizeDataSportsMatch)
-      .sort((a, b) => order[a.lifecycle] - order[b.lifecycle]);
+    const isIntl = (m: ExternalLiveMatchDTO) =>
+      /\b(test|t20i|odi|trophy|international|women|india|australia|england|south africa|new zealand|pakistan|sri lanka|west indies|bangladesh)\b/i.test(
+        m.name
+      ) && !/vijay hazare/i.test(m.name);
+
+    const matches = rawList.map(normalizeDataSportsMatch).sort((a, b) => {
+      const lifecycleDiff = order[a.lifecycle] - order[b.lifecycle];
+      if (lifecycleDiff !== 0) return lifecycleDiff;
+      const intlDiff = Number(isIntl(b)) - Number(isIntl(a));
+      if (intlDiff !== 0) return intlDiff;
+      return (b.dateTimeGMT ?? '').localeCompare(a.dateTimeGMT ?? '');
+    });
 
     const payload: ExternalMatchesResponse = {
       configured: true,

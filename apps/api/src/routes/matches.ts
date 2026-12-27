@@ -35,7 +35,7 @@ matchesRouter.get('/', async (_req, res, next) => {
   }
 });
 
-// Official real-world live matches (DataSportsAPI v2 / CricketData.org — mounted BEFORE /:id)
+// Official real-world live matches via DataSportsAPI v2 (mounted BEFORE /:id)
 matchesRouter.get('/external/providers', (_req, res) => {
   res.status(200).json(getLiveScoreProviderStatus());
 });
