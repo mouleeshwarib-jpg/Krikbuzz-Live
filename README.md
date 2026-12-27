@@ -38,6 +38,7 @@ Key variables:
 - `JWT_SECRET` — strong random 64-character secret
 - `ADMIN_EMAIL` / `ADMIN_PASSWORD` — used by the seed script to create the admin account server-side
 - `REDIS_URL` — optional (falls back cleanly to single-instance in-memory mode if unset/unreachable)
+- `DATASPORTSAPI_KEY` — optional (enables live, upcoming, and completed official cricket scores via DataSportsAPI v2)
 - `GEMINI_API_KEY` — optional (falls back cleanly to deterministic fact-only commentary, moderation, and Ask-the-Match engines if unset)
 - `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_WS_URL` — backend URLs for the Next.js frontend
 
@@ -48,13 +49,24 @@ npm run prisma:deploy --workspace=@krikbuzz/api
 npm run prisma:seed --workspace=@krikbuzz/api
 ```
 
-Seeded demo users (configurable via `ADMIN_EMAIL` / `ADMIN_PASSWORD` for admin):
-- Admin: `admin@krikbuzz.live` / `Admin@12345` (change in production!)
-- Demo Fans: `arjun@krikbuzz.live`, `meera@krikbuzz.live`, `rohan@krikbuzz.live` / `Fan@12345`
+## Example Login Credentials
+
+These accounts are created automatically when you run `prisma:seed` (for local/hackathon testing — **change admin credentials in production**):
+
+| Role | Name | Email | Password |
+| --- | --- | --- | --- |
+| **Admin** | Krikbuzz Admin | `admin@krikbuzz.live` | `Admin@12345` |
+| **Fan** | Arjun Mehta | `arjun@krikbuzz.live` | `Fan@12345` |
+| **Fan** | Meera Nair | `meera@krikbuzz.live` | `Fan@12345` |
+| **Fan** | Rohan Verma | `rohan@krikbuzz.live` | `Fan@12345` |
+
+> Admin credentials can be customized via `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` before running the seed script.
 
 ### 4. Run Locally
 ```bash
-# Terminal 1 — Backend API + WebSocket + Demo Ball Simulator (http://localhost:4000)
+# Terminal 1 — Backend API + WebSocket (http://localhost:4000)
+# On Windows with Node 24 TLS system CA:
+#   $env:NODE_OPTIONS="--use-system-ca"
 npm run dev:api
 
 # Terminal 2 — Next.js Frontend (http://localhost:3000)
