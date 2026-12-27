@@ -1,0 +1,29 @@
+{
+  "name": "krikbuzz-live",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Krikbuzz Live - AI Powered Real-Time Cricket Match Centre",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspaces --if-present",
+    "dev:api": "npm run dev --workspace=@krikbuzz/api",
+    "dev:web": "npm run dev --workspace=@krikbuzz/web",
+    "build": "npm run build --workspace=@krikbuzz/shared && npm run build --workspace=@krikbuzz/api && npm run build --workspace=@krikbuzz/web",
+    "build:shared": "npm run build --workspace=@krikbuzz/shared",
+    "build:api": "npm run build --workspace=@krikbuzz/api",
+    "build:web": "npm run build --workspace=@krikbuzz/web",
+    "typecheck": "npm run typecheck --workspace=@krikbuzz/shared && npm run typecheck --workspace=@krikbuzz/api && npm run typecheck --workspace=@krikbuzz/web",
+    "test": "npm run test --workspaces --if-present",
+    "clean": "node -e \"const fs=require('fs'); ['packages/shared/dist','apps/api/dist','apps/web/.next'].forEach(p=>fs.rmSync(p,{recursive:true,force:true}))\""
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "devDependencies": {
+    "@supabase/cli-windows-x64": "^3.8.0",
+    "supabase": "^3.8.0"
+  }
+}
