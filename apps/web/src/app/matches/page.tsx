@@ -13,7 +13,7 @@ export default function MatchesDashboardPage() {
         </p>
       </div>
 
-      <OfficialLiveScores limit={60} defaultFilter="live" />
+      <OfficialLiveScores limit={100} defaultFilter="all" />
     </AppShell>
   );
 }

@@ -192,8 +192,12 @@ function classifyLifecycle(
   status: RawDataSportsMatch['status']
 ): 'live' | 'upcoming' | 'completed' {
   const combined = `${status?.type ?? ''} ${status?.phase ?? ''} ${status?.label ?? ''}`.toLowerCase();
-  if (/\b(finished|complete|completed|ended|closed|ft)\b/.test(combined)) return 'completed';
-  if (/\b(live|inprogress|in_progress|break|ongoing|playing)\b/.test(combined)) return 'live';
+  if (/\b(finished|complete|completed|ended|closed|ft|abandoned|cancelled|canceled)\b/.test(combined)) {
+    return 'completed';
+  }
+  if (/\b(live|inprogress|in_progress|break|ongoing|playing|willcontinue|stumps|lunch|tea)\b/.test(combined)) {
+    return 'live';
+  }
   return 'upcoming';
 }
 
@@ -270,7 +274,11 @@ export function normalizeDataSportsMatch(raw: RawDataSportsMatch): ExternalLiveM
   };
 }
 
-const DS_LIST_CACHE_KEY = 'external:datasportsapi:livescores';
+const DS_LIST_CACHE_KEY = 'external:datasportsapi:allCricketScores';
+
+function formatIsoDate(offsetDays: number): string {
+  return new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
+}
 
 export async function fetchDataSportsLiveMatches(): Promise<ExternalMatchesResponse> {
   if (!isDataSportsApiConfigured()) {
@@ -290,44 +298,85 @@ export async function fetchDataSportsLiveMatches(): Promise<ExternalMatchesRespo
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 10_000);
+  const timeout = setTimeout(() => controller.abort(), 12_000);
+  const headers = {
+    Authorization: `Bearer ${env.DATASPORTSAPI_KEY!.trim()}`,
+    Accept: 'application/json',
+  };
 
   try {
     const base = env.DATASPORTSAPI_BASE_URL.replace(/\/+$/, '');
-    const url = `${base}/livescores?sport=cricket`;
-    const res = await fetch(url, {
-      headers: {
-        Authorization: `Bearer ${env.DATASPORTSAPI_KEY!.trim()}`,
-        Accept: 'application/json',
-      },
-      signal: controller.signal,
-    });
+    const yesterday = formatIsoDate(-1);
+    const today = formatIsoDate(0);
+    const tomorrow = formatIsoDate(1);
 
-    if (!res.ok) {
+    // Fetch live scores + yesterday/today/tomorrow fixtures in parallel so users get
+    // ALL cricket scores (live, paused multi-day Tests, upcoming, and recent results).
+    const urls = [
+      `${base}/livescores?sport=cricket`,
+      `${base}/fixtures?sport=cricket&date=${yesterday}&limit=50`,
+      `${base}/fixtures?sport=cricket&date=${today}&limit=50`,
+      `${base}/fixtures?sport=cricket&date=${tomorrow}&limit=50`,
+    ];
+
+    const responses = await Promise.all(
+      urls.map(async (url) => {
+        try {
+          const r = await fetch(url, { headers, signal: controller.signal });
+          if (!r.ok) return { ok: false as const, status: r.status, data: [] as RawDataSportsMatch[] };
+          const j = (await r.json()) as { data?: RawDataSportsMatch[] };
+          return {
+            ok: true as const,
+            status: r.status,
+            data: Array.isArray(j.data) ? j.data : [],
+          };
+        } catch {
+          return { ok: false as const, status: 0, data: [] as RawDataSportsMatch[] };
+        }
+      })
+    );
+
+    const anyOk = responses.some((r) => r.ok);
+    if (!anyOk) {
+      const firstErrStatus = responses.find((r) => r.status > 0)?.status;
       return {
         configured: true,
         provider: 'datasportsapi.com',
         cached: false,
         fetchedAt: new Date().toISOString(),
         matches: [],
-        message: `DataSportsAPI responded with HTTP ${res.status}.`,
+        message: firstErrStatus
+          ? `DataSportsAPI responded with HTTP ${firstErrStatus}.`
+          : 'Unable to reach DataSportsAPI.',
       };
     }
 
-    const body = (await res.json()) as { data?: RawDataSportsMatch[] };
-    const rawList = Array.isArray(body.data) ? body.data : [];
+    // Deduplicate by match ID; prioritize /livescores (index 0) for freshest live data.
+    const byId = new Map<string, RawDataSportsMatch>();
+    for (const res of responses) {
+      for (const raw of res.data) {
+        if (!raw?.id) continue;
+        const key = String(raw.id);
+        if (!byId.has(key)) {
+          byId.set(key, raw);
+        }
+      }
+    }
 
     const order = { live: 0, upcoming: 1, completed: 2 } as const;
     const isIntl = (m: ExternalLiveMatchDTO) =>
-      /\b(test|t20i|odi|trophy|international|women|india|australia|england|south africa|new zealand|pakistan|sri lanka|west indies|bangladesh)\b/i.test(
+      /\b(test|t20i|odi|trophy|international|big bash|bbl|women|india|australia|england|south africa|new zealand|pakistan|sri lanka|west indies|bangladesh)\b/i.test(
         m.name
       ) && !/vijay hazare/i.test(m.name);
 
-    const matches = rawList.map(normalizeDataSportsMatch).sort((a, b) => {
+    const matches = [...byId.values()].map(normalizeDataSportsMatch).sort((a, b) => {
       const lifecycleDiff = order[a.lifecycle] - order[b.lifecycle];
       if (lifecycleDiff !== 0) return lifecycleDiff;
       const intlDiff = Number(isIntl(b)) - Number(isIntl(a));
       if (intlDiff !== 0) return intlDiff;
+      if (a.lifecycle === 'upcoming') {
+        return (a.dateTimeGMT ?? '').localeCompare(b.dateTimeGMT ?? '');
+      }
       return (b.dateTimeGMT ?? '').localeCompare(a.dateTimeGMT ?? '');
     });
 

@@ -195,7 +195,7 @@ export default function LandingPage() {
 
         {/* Official Real-World Live Scores (NO demo matches) */}
         <div className="mt-16">
-          <OfficialLiveScores limit={12} defaultFilter="live" />
+          <OfficialLiveScores limit={12} defaultFilter="all" />
         </div>
 
         {/* Features */}

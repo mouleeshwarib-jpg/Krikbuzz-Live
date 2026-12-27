@@ -49,23 +49,30 @@ describe('DataSportsAPI v2 Live Cricket Integration', () => {
     const secret = 'sk_live_test_secret_value';
     (env as { DATASPORTSAPI_KEY?: string }).DATASPORTSAPI_KEY = secret;
 
-    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(
-        JSON.stringify({
-          data: [
-            {
-              id: 99,
-              sport: 'cricket',
-              status: { phase: 'live', label: 'Live' },
-              home: { name: 'England', shortCode: 'ENG' },
-              away: { name: 'South Africa', shortCode: 'SA' },
-              homeScore: { current: '112/2', overs: 14.1 },
-            },
-          ],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      )
-    );
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/livescores')) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                id: 99,
+                sport: 'cricket',
+                status: { phase: 'live', label: 'Live' },
+                home: { name: 'England', shortCode: 'ENG' },
+                away: { name: 'South Africa', shortCode: 'SA' },
+                homeScore: { current: '112/2', overs: 14.1 },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
 
     const first = await fetchDataSportsLiveMatches();
     expect(first.configured).toBe(true);
@@ -79,6 +86,6 @@ describe('DataSportsAPI v2 Live Cricket Integration', () => {
 
     const second = await fetchDataSportsLiveMatches();
     expect(second.cached).toBe(true);
-    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledTimes(4);
   });
 });

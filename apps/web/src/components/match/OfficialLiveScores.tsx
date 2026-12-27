@@ -36,16 +36,16 @@ export function cleanInningLabel(inning: string): string {
 }
 
 export function OfficialLiveScores({
-  limit = 50,
-  defaultFilter = 'live',
+  limit = 100,
+  defaultFilter = 'all',
 }: {
   limit?: number;
-  defaultFilter?: 'all' | 'live' | 'completed';
+  defaultFilter?: 'all' | 'live' | 'upcoming' | 'completed';
 }) {
   const [data, setData] = useState<ExternalFeedResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [filter, setFilter] = useState<'all' | 'live' | 'completed'>(defaultFilter);
+  const [filter, setFilter] = useState<'all' | 'live' | 'upcoming' | 'completed'>(defaultFilter);
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -139,8 +139,8 @@ export function OfficialLiveScores({
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex gap-2" role="tablist" aria-label="Filter official matches">
-              {(['live', 'all', 'completed'] as const).map((tab) => {
+            <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter official matches">
+              {(['all', 'live', 'upcoming', 'completed'] as const).map((tab) => {
                 const count =
                   tab === 'all'
                     ? data.matches.length
