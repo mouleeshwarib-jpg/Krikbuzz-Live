@@ -29,7 +29,7 @@ const envSchema = z.object({
   AI_TIMEOUT_MS: z.coerce.number().int().min(1000).default(8000),
   DATASPORTSAPI_KEY: z.string().optional(),
   DATASPORTSAPI_BASE_URL: z.string().default('https://api.datasportsapi.com/v2'),
-  DATASPORTSAPI_CACHE_TTL_MS: z.coerce.number().int().min(10_000).default(30_000),
+  DATASPORTSAPI_CACHE_TTL_MS: z.coerce.number().int().min(30_000).default(60_000),
 });
 
 const parsed = envSchema.safeParse(process.env);

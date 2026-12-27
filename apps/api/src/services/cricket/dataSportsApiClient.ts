@@ -275,9 +275,74 @@ export function normalizeDataSportsMatch(raw: RawDataSportsMatch): ExternalLiveM
 }
 
 const DS_LIST_CACHE_KEY = 'external:datasportsapi:allCricketScores';
+const DS_LIVE_CACHE_KEY = 'external:datasportsapi:liveOnly';
+const DS_FIXTURES_CACHE_KEY = 'external:datasportsapi:fixturesWindow';
+
+const FIXTURES_TTL_MS = 15 * 60_000; // 15 min — schedule changes slowly; cuts API calls ~95%
+const RATE_LIMIT_BACKOFF_MS = 120_000; // 2 min cooldown after HTTP 429
+
+let lastGoodListResponse: ExternalMatchesResponse | null = null;
+let lastGoodFixturesRaw: RawDataSportsMatch[] = [];
+const lastGoodScorecards = new Map<string, ExternalMatchScorecardResponse>();
+let rateLimitedUntilMs = 0;
 
 function formatIsoDate(offsetDays: number): string {
   return new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
+}
+
+function parseRetryAfterMs(headerVal: string | null): number {
+  if (!headerVal) return RATE_LIMIT_BACKOFF_MS;
+  const seconds = Number(headerVal);
+  if (Number.isFinite(seconds) && seconds > 0) {
+    return Math.min(10 * 60_000, Math.max(30_000, seconds * 1000));
+  }
+  return RATE_LIMIT_BACKOFF_MS;
+}
+
+function sortAndBuildResponse(rawList: RawDataSportsMatch[], cached: boolean): ExternalMatchesResponse {
+  const byId = new Map<string, RawDataSportsMatch>();
+  for (const raw of rawList) {
+    if (!raw?.id) continue;
+    const key = String(raw.id);
+    if (!byId.has(key)) {
+      byId.set(key, raw);
+    }
+  }
+
+  const order = { live: 0, upcoming: 1, completed: 2 } as const;
+  const isIntl = (m: ExternalLiveMatchDTO) =>
+    /\b(test|t20i|odi|trophy|international|big bash|bbl|women|india|australia|england|south africa|new zealand|pakistan|sri lanka|west indies|bangladesh)\b/i.test(
+      m.name
+    ) && !/vijay hazare/i.test(m.name);
+
+  const matches = [...byId.values()].map(normalizeDataSportsMatch).sort((a, b) => {
+    const lifecycleDiff = order[a.lifecycle] - order[b.lifecycle];
+    if (lifecycleDiff !== 0) return lifecycleDiff;
+    const intlDiff = Number(isIntl(b)) - Number(isIntl(a));
+    if (intlDiff !== 0) return intlDiff;
+    if (a.lifecycle === 'upcoming') {
+      return (a.dateTimeGMT ?? '').localeCompare(b.dateTimeGMT ?? '');
+    }
+    return (b.dateTimeGMT ?? '').localeCompare(a.dateTimeGMT ?? '');
+  });
+
+  return {
+    configured: true,
+    provider: 'datasportsapi.com',
+    cached,
+    fetchedAt: new Date().toISOString(),
+    matches,
+  };
+}
+
+/**
+ * Reset internal rate-limit and stale-cache memory (used by unit tests).
+ */
+export function resetDataSportsCacheState(): void {
+  lastGoodListResponse = null;
+  lastGoodFixturesRaw = [];
+  lastGoodScorecards.clear();
+  rateLimitedUntilMs = 0;
 }
 
 export async function fetchDataSportsLiveMatches(): Promise<ExternalMatchesResponse> {
@@ -297,6 +362,26 @@ export async function fetchDataSportsLiveMatches(): Promise<ExternalMatchesRespo
     return { ...cached, cached: true };
   }
 
+  // If currently in HTTP 429 cooldown, serve stale good data without hitting upstream again.
+  if (Date.now() < rateLimitedUntilMs) {
+    if (lastGoodListResponse && lastGoodListResponse.matches.length > 0) {
+      return {
+        ...lastGoodListResponse,
+        cached: true,
+        message: 'Showing last synced scores while waiting for DataSportsAPI rate limit reset.',
+      };
+    }
+    const waitSec = Math.ceil((rateLimitedUntilMs - Date.now()) / 1000);
+    return {
+      configured: true,
+      provider: 'datasportsapi.com',
+      cached: true,
+      fetchedAt: new Date().toISOString(),
+      matches: [],
+      message: `DataSportsAPI rate limit reached (HTTP 429). Retrying automatically in ${waitSec}s.`,
+    };
+  }
+
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12_000);
   const headers = {
@@ -306,91 +391,113 @@ export async function fetchDataSportsLiveMatches(): Promise<ExternalMatchesRespo
 
   try {
     const base = env.DATASPORTSAPI_BASE_URL.replace(/\/+$/, '');
-    const yesterday = formatIsoDate(-1);
-    const today = formatIsoDate(0);
-    const tomorrow = formatIsoDate(1);
 
-    // Fetch live scores + yesterday/today/tomorrow fixtures in parallel so users get
-    // ALL cricket scores (live, paused multi-day Tests, upcoming, and recent results).
-    const urls = [
-      `${base}/livescores?sport=cricket`,
-      `${base}/fixtures?sport=cricket&date=${yesterday}&limit=50`,
-      `${base}/fixtures?sport=cricket&date=${today}&limit=50`,
-      `${base}/fixtures?sport=cricket&date=${tomorrow}&limit=50`,
-    ];
+    // 1. Fetch live scores (1 lightweight call per TTL window — default 60s)
+    let liveRaw: RawDataSportsMatch[] = [];
+    let liveHitRateLimit = false;
+    let liveErrStatus = 0;
 
-    const responses = await Promise.all(
-      urls.map(async (url) => {
+    const cachedLive = await matchCache.get<RawDataSportsMatch[]>(DS_LIVE_CACHE_KEY);
+    if (cachedLive) {
+      liveRaw = cachedLive;
+    } else {
+      const liveRes = await fetch(`${base}/livescores?sport=cricket`, {
+        headers,
+        signal: controller.signal,
+      });
+
+      if (liveRes.status === 429) {
+        liveHitRateLimit = true;
+        rateLimitedUntilMs = Date.now() + parseRetryAfterMs(liveRes.headers.get('retry-after'));
+      } else if (liveRes.ok) {
+        const j = (await liveRes.json()) as { data?: RawDataSportsMatch[] };
+        liveRaw = Array.isArray(j.data) ? j.data : [];
+        await matchCache.set(DS_LIVE_CACHE_KEY, liveRaw, env.DATASPORTSAPI_CACHE_TTL_MS);
+      } else {
+        liveErrStatus = liveRes.status;
+      }
+    }
+
+    // 2. Fetch fixture window (yesterday/today/tomorrow) only once every 15 minutes
+    //    sequentially to avoid burst HTTP 429s!
+    let fixturesRaw: RawDataSportsMatch[] = lastGoodFixturesRaw;
+    const cachedFixtures = await matchCache.get<RawDataSportsMatch[]>(DS_FIXTURES_CACHE_KEY);
+
+    if (cachedFixtures) {
+      fixturesRaw = cachedFixtures;
+    } else if (!liveHitRateLimit && Date.now() >= rateLimitedUntilMs) {
+      const dates = [formatIsoDate(0), formatIsoDate(-1), formatIsoDate(1)];
+      const collected: RawDataSportsMatch[] = [];
+      let gotAnyFixture = false;
+
+      for (const date of dates) {
         try {
-          const r = await fetch(url, { headers, signal: controller.signal });
-          if (!r.ok) return { ok: false as const, status: r.status, data: [] as RawDataSportsMatch[] };
-          const j = (await r.json()) as { data?: RawDataSportsMatch[] };
-          return {
-            ok: true as const,
-            status: r.status,
-            data: Array.isArray(j.data) ? j.data : [],
-          };
+          const r = await fetch(`${base}/fixtures?sport=cricket&date=${date}&limit=50`, {
+            headers,
+            signal: controller.signal,
+          });
+          if (r.status === 429) {
+            rateLimitedUntilMs = Date.now() + parseRetryAfterMs(r.headers.get('retry-after'));
+            break;
+          }
+          if (r.ok) {
+            const j = (await r.json()) as { data?: RawDataSportsMatch[] };
+            if (Array.isArray(j.data)) {
+              collected.push(...j.data);
+              gotAnyFixture = true;
+            }
+          }
         } catch {
-          return { ok: false as const, status: 0, data: [] as RawDataSportsMatch[] };
+          break;
         }
-      })
-    );
+      }
 
-    const anyOk = responses.some((r) => r.ok);
-    if (!anyOk) {
-      const firstErrStatus = responses.find((r) => r.status > 0)?.status;
+      if (gotAnyFixture) {
+        fixturesRaw = collected;
+        lastGoodFixturesRaw = collected;
+        await matchCache.set(DS_FIXTURES_CACHE_KEY, collected, FIXTURES_TTL_MS);
+      }
+    }
+
+    // Prioritize liveRaw entries before fixturesRaw for freshest scores.
+    const combined = [...liveRaw, ...fixturesRaw];
+
+    if (combined.length === 0) {
+      if (lastGoodListResponse && lastGoodListResponse.matches.length > 0) {
+        return {
+          ...lastGoodListResponse,
+          cached: true,
+          message: liveHitRateLimit
+            ? 'Showing last synced scores (DataSportsAPI rate limit active).'
+            : undefined,
+        };
+      }
       return {
         configured: true,
         provider: 'datasportsapi.com',
         cached: false,
         fetchedAt: new Date().toISOString(),
         matches: [],
-        message: firstErrStatus
-          ? `DataSportsAPI responded with HTTP ${firstErrStatus}.`
-          : 'Unable to reach DataSportsAPI.',
+        message: liveHitRateLimit
+          ? 'DataSportsAPI rate limit reached (HTTP 429). Please wait 1–2 minutes and click Refresh.'
+          : liveErrStatus > 0
+            ? `DataSportsAPI responded with HTTP ${liveErrStatus}.`
+            : 'No cricket matches returned right now.',
       };
     }
 
-    // Deduplicate by match ID; prioritize /livescores (index 0) for freshest live data.
-    const byId = new Map<string, RawDataSportsMatch>();
-    for (const res of responses) {
-      for (const raw of res.data) {
-        if (!raw?.id) continue;
-        const key = String(raw.id);
-        if (!byId.has(key)) {
-          byId.set(key, raw);
-        }
-      }
-    }
-
-    const order = { live: 0, upcoming: 1, completed: 2 } as const;
-    const isIntl = (m: ExternalLiveMatchDTO) =>
-      /\b(test|t20i|odi|trophy|international|big bash|bbl|women|india|australia|england|south africa|new zealand|pakistan|sri lanka|west indies|bangladesh)\b/i.test(
-        m.name
-      ) && !/vijay hazare/i.test(m.name);
-
-    const matches = [...byId.values()].map(normalizeDataSportsMatch).sort((a, b) => {
-      const lifecycleDiff = order[a.lifecycle] - order[b.lifecycle];
-      if (lifecycleDiff !== 0) return lifecycleDiff;
-      const intlDiff = Number(isIntl(b)) - Number(isIntl(a));
-      if (intlDiff !== 0) return intlDiff;
-      if (a.lifecycle === 'upcoming') {
-        return (a.dateTimeGMT ?? '').localeCompare(b.dateTimeGMT ?? '');
-      }
-      return (b.dateTimeGMT ?? '').localeCompare(a.dateTimeGMT ?? '');
-    });
-
-    const payload: ExternalMatchesResponse = {
-      configured: true,
-      provider: 'datasportsapi.com',
-      cached: false,
-      fetchedAt: new Date().toISOString(),
-      matches,
-    };
-
+    const payload = sortAndBuildResponse(combined, false);
+    lastGoodListResponse = payload;
     await matchCache.set(DS_LIST_CACHE_KEY, payload, env.DATASPORTSAPI_CACHE_TTL_MS);
     return payload;
   } catch (err) {
+    if (lastGoodListResponse && lastGoodListResponse.matches.length > 0) {
+      return {
+        ...lastGoodListResponse,
+        cached: true,
+        message: 'Showing last synced scores (temporary connection issue).',
+      };
+    }
     return {
       configured: true,
       provider: 'datasportsapi.com',
@@ -520,9 +627,18 @@ export async function fetchDataSportsScorecard(
       scorecard,
     };
 
+    lastGoodScorecards.set(rawId, payload);
     await matchCache.set(cacheKey, payload, env.DATASPORTSAPI_CACHE_TTL_MS);
     return payload;
   } catch (err) {
+    const stale = lastGoodScorecards.get(rawId);
+    if (stale) {
+      return {
+        ...stale,
+        cached: true,
+        message: 'Showing last synced scorecard (temporary rate limit or connection issue).',
+      };
+    }
     return {
       configured: true,
       cached: false,

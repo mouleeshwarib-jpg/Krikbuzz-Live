@@ -71,7 +71,7 @@ export function OfficialLiveScores({
 
   useEffect(() => {
     void load(false);
-    const interval = setInterval(() => void load(true), 30_000);
+    const interval = setInterval(() => void load(true), 60_000);
     return () => clearInterval(interval);
   }, [load]);
 
@@ -87,7 +87,7 @@ export function OfficialLiveScores({
             Live Official Cricket Scores
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
-            Real-world matches powered by DataSportsAPI • Auto-refreshes every 30s
+            Real-world matches powered by DataSportsAPI • Auto-refreshes every 60s
           </p>
         </div>
 

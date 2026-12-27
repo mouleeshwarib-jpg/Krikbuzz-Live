@@ -3,6 +3,7 @@ import { env } from '../config/env.js';
 import {
   fetchDataSportsLiveMatches,
   normalizeDataSportsMatch,
+  resetDataSportsCacheState,
 } from '../services/cricket/dataSportsApiClient.js';
 import { matchCache } from '../services/cache/matchCache.js';
 
@@ -12,6 +13,7 @@ describe('DataSportsAPI v2 Live Cricket Integration', () => {
   afterEach(async () => {
     (env as { DATASPORTSAPI_KEY?: string }).DATASPORTSAPI_KEY = originalKey;
     vi.restoreAllMocks();
+    resetDataSportsCacheState();
     await matchCache.clear();
   });
 
@@ -87,5 +89,39 @@ describe('DataSportsAPI v2 Live Cricket Integration', () => {
     const second = await fetchDataSportsLiveMatches();
     expect(second.cached).toBe(true);
     expect(spy).toHaveBeenCalledTimes(4);
+  });
+
+  it('serves stale cached matches on HTTP 429 instead of showing an empty screen', async () => {
+    (env as { DATASPORTSAPI_KEY?: string }).DATASPORTSAPI_KEY = 'sk_live_test_429';
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input).includes('/livescores')) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                id: 77,
+                sport: 'cricket',
+                status: { phase: 'live', label: 'Live' },
+                home: { name: 'India' },
+                away: { name: 'New Zealand' },
+                homeScore: { innings: { inning1: { runs: 180, wickets: 3, overs: 28.4 } } },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ error: { message: 'rate limited' } }), { status: 429 });
+    });
+
+    const first = await fetchDataSportsLiveMatches();
+    expect(first.matches).toHaveLength(1);
+
+    // Clear TTL cache to force a refresh during 429 cooldown
+    await matchCache.clear();
+    const duringCooldown = await fetchDataSportsLiveMatches();
+    expect(duringCooldown.cached).toBe(true);
+    expect(duringCooldown.matches).toHaveLength(1);
+    expect(duringCooldown.matches[0]?.name).toContain('India vs New Zealand');
   });
 });

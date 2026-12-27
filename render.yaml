@@ -25,7 +25,7 @@ services:
       - key: DATASPORTSAPI_BASE_URL
         value: https://api.datasportsapi.com/v2
       - key: DATASPORTSAPI_CACHE_TTL_MS
-        value: "30000"
+        value: "60000"
       # Set these securely in the Render Dashboard (sync: false keeps them out of Git):
       - key: DATABASE_URL
         sync: false
